@@ -34,7 +34,7 @@ var mic_player := AudioStreamPlayer.new()
 var sample_preview := AudioStreamPlayer.new()
 var mic_effect: AudioEffectRecord
 var sample_recording: AudioStreamWAV
-var sample_dialog: AcceptDialog
+var sample_dialog: Window
 var sample_status: Label
 var sample_record_button: Button
 var sample_play_button: Button
@@ -218,14 +218,21 @@ func _setup_sample_recorder() -> void:
 	mic_player.stream = AudioStreamMicrophone.new()
 
 func _build_sample_dialog() -> void:
-	sample_dialog = AcceptDialog.new()
+	sample_dialog = Window.new()
 	sample_dialog.title = "Record a sample"
-	sample_dialog.dialog_text = "Record up to 15 seconds from your microphone. The app asks for microphone access only when you start recording."
-	sample_dialog.ok_button_text = "Done"
-	sample_dialog.min_size = Vector2i(450, 230)
+	sample_dialog.min_size = Vector2i(480, 250)
+	sample_dialog.size = Vector2i(480, 250)
+	sample_dialog.exclusive = true
+	sample_dialog.close_requested.connect(sample_dialog.hide)
+	var surface := PanelContainer.new()
+	surface.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	surface.add_theme_stylebox_override("panel", _box(PANEL, BORDER, 12, 16))
+	sample_dialog.add_child(surface)
 	var controls := VBoxContainer.new()
 	controls.add_theme_constant_override("separation", 10)
-	sample_dialog.add_child(controls)
+	surface.add_child(controls)
+	var description := _label(controls, "Record up to 15 seconds from your microphone. Access is requested when you start.", 13, MUTED)
+	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sample_status = _label(controls, "Ready to record", 13, MUTED)
 	var actions := _row(controls, 8)
 	sample_record_button = _button(actions, "Start recording", _toggle_sample_recording, LIME)
