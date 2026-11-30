@@ -21,6 +21,13 @@ func run() -> void:
 	check(wav.slice(0, 4).get_string_from_ascii() == "RIFF", "WAV header")
 	check(wav.slice(8, 12).get_string_from_ascii() == "WAVE", "WAV format")
 	check(wav.decode_u32(24) == Sound.RATE and wav.decode_u32(40) == wav.size() - 44, "WAV size and sample rate")
+	check(Song.INSTRUMENTS.size() == 16, "Expanded instrument bank is available")
+	for voice in Song.INSTRUMENTS.size():
+		check(Sound.synth(voice, 60, 0.2, 0.65).size() > 0, "Instrument patch renders: %s" % Song.INSTRUMENTS[voice])
+	var midi := Sound.midi(demo, [0, 1])
+	check(midi.slice(0, 4).get_string_from_ascii() == "MThd", "MIDI header")
+	check(midi.decode_u16(8) == 1 and midi.decode_u16(10) == demo.tracks.size() + 1 and midi.decode_u16(12) == 480, "MIDI format, tracks, and timing")
+	check(midi.slice(14, 18).get_string_from_ascii() == "MTrk", "MIDI contains track chunks")
 	var one_bar := Sound.render(demo, [0])
 	check(one_bar != Sound.render(Song.blank(), [0]), "Demo renders audible samples")
 	check(Sound.render(demo, [0, 0]) == (one_bar + one_bar), "Repeated patterns are sample accurate")
@@ -65,3 +72,4 @@ func run() -> void:
 	await process_frame
 	print("Studio checks completed with %d failures." % failures)
 	quit(1 if failures else 0)
+
