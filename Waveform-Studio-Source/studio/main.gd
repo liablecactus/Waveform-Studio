@@ -222,6 +222,7 @@ func _build_transport() -> void:
 	tempo.max_value = 240
 	tempo.value = song.bpm
 	tempo.suffix = "BPM" if not compact else ""
+	tempo.custom_minimum_size.x = 96 if not compact else 72
 	tempo.tooltip_text = "Tempo in BPM"
 	tempo.value_changed.connect(func(value: float): _checkpoint(); song.bpm = int(value); _changed())
 	line.add_child(tempo)
