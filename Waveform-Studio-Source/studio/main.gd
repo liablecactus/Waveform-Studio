@@ -30,6 +30,8 @@ var velocity := 0.8
 var octave := 4
 var player := AudioStreamPlayer.new()
 var audition := AudioStreamPlayer.new()
+var audition_voices: Array[AudioStreamPlayer] = []
+var audition_cursor := 0
 var mic_player := AudioStreamPlayer.new()
 var sample_preview := AudioStreamPlayer.new()
 var mic_effect: AudioEffectRecord
@@ -40,6 +42,7 @@ var sample_record_button: Button
 var sample_play_button: Button
 var sample_save_button: Button
 var sample_import_button: Button
+var sample_track_button: Button
 var record_started_msec := 0
 var render_thread: Thread
 var transport_ticket := 0
@@ -68,6 +71,11 @@ func _ready() -> void:
 		get_window().content_scale_factor = clampf(float(DisplayServer.screen_get_dpi()) / 155.0, 1.0, 4.0)
 	add_child(player)
 	add_child(audition)
+	audition_voices.append(audition)
+	for i in 7:
+		var voice := AudioStreamPlayer.new()
+		add_child(voice)
+		audition_voices.append(voice)
 	add_child(mic_player)
 	add_child(sample_preview)
 	_setup_sample_recorder()
@@ -221,8 +229,8 @@ func _setup_sample_recorder() -> void:
 func _build_sample_dialog() -> void:
 	sample_dialog = Window.new()
 	sample_dialog.title = "Record a sample"
-	sample_dialog.min_size = Vector2i(560, 250)
-	sample_dialog.size = Vector2i(560, 250)
+	sample_dialog.min_size = Vector2i(340, 310)
+	sample_dialog.size = Vector2i(560, 310)
 	sample_dialog.exclusive = true
 	sample_dialog.close_requested.connect(sample_dialog.hide)
 	var surface := PanelContainer.new()
@@ -235,13 +243,19 @@ func _build_sample_dialog() -> void:
 	var description := _label(controls, "Record up to 15 seconds, or import a WAV recorded with any trusted recorder.", 13, MUTED)
 	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sample_status = _label(controls, "Ready to record", 13, MUTED)
-	var actions := _row(controls, 8)
+	var actions := GridContainer.new()
+	actions.columns = 2
+	actions.add_theme_constant_override("h_separation", 8)
+	actions.add_theme_constant_override("v_separation", 8)
+	controls.add_child(actions)
 	sample_record_button = _button(actions, "Start recording", _toggle_sample_recording, LIME)
 	sample_import_button = _button(actions, "Import WAV", _import_sample)
 	sample_play_button = _button(actions, "Preview", _preview_sample)
 	sample_save_button = _button(actions, "Save WAV", _save_sample_recording)
+	sample_track_button = _button(actions, "Add sample track", _add_sample_track)
 	sample_play_button.disabled = true
 	sample_save_button.disabled = true
+	sample_track_button.disabled = true
 	add_child(sample_dialog)
 	sample_dialog.hide()
 
@@ -257,6 +271,7 @@ func _toggle_sample_recording() -> void:
 	sample_preview.stop()
 	sample_play_button.disabled = true
 	sample_save_button.disabled = true
+	sample_track_button.disabled = true
 	if mic_player.stream == null:
 		mic_player.stream = AudioStreamMicrophone.new()
 	if mic_effect == null:
@@ -282,6 +297,7 @@ func _finish_sample_recording() -> void:
 		sample_status.text = "Recorded %.1f seconds — preview or save the WAV sample." % (float(sample_recording.data.size()) / float(sample_recording.mix_rate * (4 if sample_recording.stereo else 2)))
 		sample_play_button.disabled = false
 		sample_save_button.disabled = false
+		sample_track_button.disabled = false
 	else:
 		sample_status.text = "No audio captured. Check your microphone and system permissions."
 
@@ -298,6 +314,38 @@ func _save_sample_recording() -> void:
 func _import_sample() -> void:
 	_stop_audio()
 	_pick_file("sample_import")
+
+func _add_sample_track() -> void:
+	if sample_recording == null or sample_recording.data.is_empty():
+		return
+	if sample_recording.format not in [AudioStreamWAV.FORMAT_8_BITS, AudioStreamWAV.FORMAT_16_BITS]:
+		sample_status.text = "Use uncompressed 8-bit or 16-bit PCM WAV audio."
+		return
+	if sample_recording.data.size() > 3000000:
+		sample_status.text = "Trim this sample below 3 MB before adding it to a project."
+		return
+	var sampler_track := -1
+	for i in song.tracks.size():
+		if int(song.tracks[i].voice) == 48:
+			sampler_track = i
+			break
+	if sampler_track == -1 and song.tracks.size() >= Song.MAX_TRACKS:
+		sample_status.text = "Remove a track before adding your recorded sample."
+		return
+	_checkpoint()
+	song["user_sample"] = {"data": Marshalls.raw_to_base64(sample_recording.data), "mix_rate": sample_recording.mix_rate, "stereo": sample_recording.stereo, "format": sample_recording.format}
+	if sampler_track == -1:
+		song.tracks.append(Song.track(48))
+		for pattern in song.patterns:
+			pattern.lanes.append([])
+		sampler_track = song.tracks.size() - 1
+		_status("Recorded sample added as a playable track")
+	else:
+		_status("Sample instrument updated")
+	current_track = sampler_track
+	_changed()
+	_render_editor()
+	sample_dialog.hide()
 
 func _build_header() -> void:
 	var header := _row(root, 10)
@@ -478,7 +526,7 @@ func _sequencer() -> void:
 		_slider(row, song.master, 0, 1, 0.01, 130, func(v: float): song.master = v, "Master gain")
 
 func _piano_roll() -> void:
-	var heading := _heading("Piano Roll", "Place notes on the grid. Play the keys to audition the selected instrument.")
+	var heading := _heading("Piano Roll", "Draw notes or play A W S E D F T G Y H U J on your PC keyboard.")
 	_pattern_picker(heading)
 	var controls := _row(editor, 6)
 	var track_list := OptionButton.new()
@@ -710,7 +758,7 @@ func _toggle_note(index: int, step: int, pitch: int, cell: Button) -> void:
 			if lane[i].step == step and (pitch < 0 or lane[i].pitch == pitch):
 				lane.remove_at(i)
 	else:
-		var chosen: int = pitch if pitch >= 0 else [36, 38, 42, 39, 36, 60, 60, 48][song.tracks[index].voice]
+		var chosen: int = pitch if pitch >= 0 else _default_pitch(song.tracks[index].voice)
 		lane.append({"step": step, "pitch": chosen, "length": note_length if pitch >= 0 else 1, "velocity": velocity})
 		_preview(chosen, index)
 	if pitch < 0:
@@ -736,11 +784,22 @@ func _instrument_menu() -> void:
 		_status("This project has reached its 12-track limit")
 		return
 	popup.clear()
-	for i in Song.INSTRUMENTS.size():
-		popup.add_item(Song.INSTRUMENTS[i], 100 + i)
+	var families := [
+		["DRUMS", range(0, 4)], ["SYNTHS & KEYS", range(4, 21)], ["GUITARS", range(21, 26)],
+		["BASS", range(26, 28)], ["STRINGS", range(28, 34)], ["WINDS", range(34, 39)],
+		["CHOIR", range(39, 41)], ["MALLETS & FOLK", range(41, 48)], ["YOUR RECORDINGS", range(48, 49)]
+	]
+	for family in families:
+		popup.add_separator(family[0])
+		for i in family[1]:
+			popup.add_item(Song.INSTRUMENTS[i], 100 + i)
 	_position_popup()
 
 func _add_track(voice: int) -> void:
+	if voice == 48 and not song.has("user_sample"):
+		sample_status.text = "Record or import a sample before adding this track."
+		sample_dialog.popup_centered()
+		return
 	_checkpoint()
 	song.tracks.append(Song.track(voice))
 	for p in song.patterns:
@@ -1045,13 +1104,14 @@ func _file_selected(path: String) -> void:
 				_status("Saved sample as WAV" if save_error == OK else "Could not save sample")
 		"sample_import":
 			var imported := AudioStreamWAV.load_from_file(path)
-			if imported == null or imported.data.is_empty():
-				sample_status.text = "Could not read that WAV file. Choose an uncompressed PCM WAV."
+			if imported == null or imported.data.is_empty() or imported.format not in [AudioStreamWAV.FORMAT_8_BITS, AudioStreamWAV.FORMAT_16_BITS]:
+				sample_status.text = "Choose an uncompressed 8-bit or 16-bit PCM WAV file."
 				return
 			sample_recording = imported
 			sample_status.text = "WAV sample loaded — preview or save a copy."
 			sample_play_button.disabled = false
 			sample_save_button.disabled = false
+			sample_track_button.disabled = false
 
 func _with_extension(path: String, extension: String) -> String:
 	return path if path.to_lower().ends_with(extension) else path + extension
@@ -1124,6 +1184,24 @@ func _update_transport() -> void:
 
 func _preview(pitch: int, index: int = -1) -> void:
 	var track: Dictionary = song.tracks[current_track if index == -1 else index]
-	audition.stream = Sound.preview(track, pitch)
-	audition.play()
+	var target := audition
+	for voice in audition_voices:
+		if not voice.playing:
+			target = voice
+			break
+	if target.playing:
+		target = audition_voices[audition_cursor % audition_voices.size()]
+		audition_cursor += 1
+	target.stream = Sound.sample_preview(song.user_sample, pitch) if int(track.voice) == 48 and song.has("user_sample") else Sound.preview(track, pitch)
+	target.play()
+
+func _default_pitch(voice: int) -> int:
+	match voice:
+		0: return 36
+		1: return 38
+		2: return 42
+		3: return 39
+		4: return 36
+		7: return 48
+		_: return 60
 

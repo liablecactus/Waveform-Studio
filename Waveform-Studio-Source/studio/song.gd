@@ -1,7 +1,21 @@
 extends RefCounted
 
-const INSTRUMENTS := ["Kick", "Snare", "Closed Hat", "Clap", "Sub Bass", "Soft Keys", "Pulse Lead", "Air Pad", "Pluck", "FM Bell", "Reese Bass", "Organ", "Glass Keys", "Brass Lead", "Noise Sweep", "Soft Strings"]
-const COLORS := ["70d6ff", "ff8c69", "ffd166", "f78fb3", "8aafff", "bd93f9", "62e6c6", "e3abff", "7dd3fc", "f3a6ff", "8aafff", "f6bd60", "a0e7e5", "fb7185", "a3e635", "c4b5fd"]
+const INSTRUMENTS := [
+	"Kick", "Snare", "Closed Hat", "Clap", "Sub Bass", "Soft Keys", "Pulse Lead", "Air Pad",
+	"Pluck", "FM Bell", "Reese Bass", "Organ", "Glass Keys", "Brass Lead", "Noise Sweep", "Soft Strings",
+	"Grand Piano", "Soft Piano", "Electric Piano", "Clavinet", "Harpsichord", "Nylon Guitar", "Steel Acoustic Guitar", "Clean Electric Guitar",
+	"Muted Electric Guitar", "Overdrive Guitar", "Slap Bass", "Electric Bass", "Violin", "Viola", "Cello", "Contrabass",
+	"Pizzicato Strings", "String Ensemble", "Flute", "Clarinet", "Alto Saxophone", "Trumpet", "Trombone", "Choir Aahs",
+	"Choir Oohs", "Marimba", "Vibraphone", "Kalimba", "Steel Pan", "Celesta", "Music Box", "Accordion", "Recorded Sample"
+]
+const COLORS := [
+	"70d6ff", "ff8c69", "ffd166", "f78fb3", "8aafff", "bd93f9", "62e6c6", "e3abff",
+	"7dd3fc", "f3a6ff", "8aafff", "f6bd60", "a0e7e5", "fb7185", "a3e635", "c4b5fd",
+	"78a9ff", "8bb6ff", "7de2d1", "f6bd60", "e9c46a", "e7a977", "f4a261", "68c3a3",
+	"8bbf9f", "e76f51", "bc6c25", "dda15e", "b8a1ff", "cdb4db", "9b8cff", "8f7aa8",
+	"e0aaff", "c77dff", "83c5be", "90be6d", "f4a261", "e76f51", "d97757", "ffafcc",
+	"cdb4db", "e9c46a", "a8dadc", "b7e4c7", "f4a261", "c9ada7", "ffd166", "a0c4ff", "ff70a6"
+]
 const STEPS := 16
 const MAX_TRACKS := 12
 const MAX_PATTERNS := 12
@@ -83,6 +97,16 @@ static func decode(raw: Variant) -> Dictionary:
 		if not (item is int or item is float) or item < 0 or item >= clean.patterns.size():
 			return {}
 		clean.arrangement.append(int(item))
+	if raw.has("user_sample"):
+		var sample: Variant = raw.user_sample
+		if not sample is Dictionary or not sample.get("data") is String or str(sample.data).length() > 5000000:
+			return {}
+		var sample_data := Marshalls.base64_to_raw(sample.data)
+		var sample_rate := int(number(sample.get("mix_rate"), 44100, 8000, 192000))
+		var sample_format := int(sample.get("format", 1))
+		if sample_data.is_empty() or sample_data.size() > 3000000 or sample_format not in [0, 1]:
+			return {}
+		clean["user_sample"] = {"data": sample.data, "mix_rate": sample_rate, "stereo": sample.get("stereo") == true, "format": sample_format}
 	return clean
 
 static func number(value: Variant, fallback: float, low: float, high: float) -> float:

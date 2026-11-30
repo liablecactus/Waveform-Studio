@@ -6,20 +6,85 @@ const Song = preload("res://studio/song.gd")
 static func render(song: Dictionary, order: Array, wave: bool = false) -> PackedByteArray:
 	var beat := 15.0 / float(song.bpm)
 	var bar_frames := roundi(beat * RATE * Song.STEPS)
-	var size := bar_frames * order.size()
-	var pcm := PackedByteArray()
-	if size == 0:
-		return pcm
-	var patterns := {}
+	var frame_count := bar_frames * order.size()
+	if frame_count == 0:
+		return PackedByteArray()
+	var left := PackedFloat32Array()
+	var right := PackedFloat32Array()
+	left.resize(frame_count)
+	right.resize(frame_count)
 	var voices := {}
 	var has_solo := false
 	for t in song.tracks:
 		has_solo = has_solo or t.solo
-	for id in order:
-		if not patterns.has(id):
-			patterns[id] = render_bar(song, id, bar_frames, beat, has_solo, voices)
-		pcm.append_array(patterns[id])
+	for bar in order.size():
+		var pattern: Dictionary = song.patterns[int(order[bar])]
+		for lane in song.tracks.size():
+			var track: Dictionary = song.tracks[lane]
+			if track.mute or (has_solo and not track.solo):
+				continue
+			var angle := (float(track.pan) + 1.0) * PI / 4.0
+			var gain_l := cos(angle) * float(track.gain) * float(song.master)
+			var gain_r := sin(angle) * float(track.gain) * float(song.master)
+			for note in pattern.lanes[lane]:
+				var start := bar * bar_frames + roundi((float(note.step) + (float(song.swing) if int(note.step) % 2 == 1 else 0.0)) * beat * RATE)
+				var duration := float(note.length) * beat
+				var key := Vector4(track.voice, note.pitch, note.length, track.tone)
+				if not voices.has(key):
+					voices[key] = sampled(song.user_sample, note.pitch) if int(track.voice) == 48 and song.has("user_sample") else synth(track.voice, note.pitch, duration, track.tone)
+				var samples: PackedFloat32Array = voices[key]
+				for i in samples.size():
+					var frame := start + i
+					if frame >= frame_count:
+						break
+					left[frame] += samples[i] * gain_l * float(note.velocity)
+					right[frame] += samples[i] * gain_r * float(note.velocity)
+	var pcm := PackedByteArray()
+	pcm.resize(frame_count * 4)
+	for i in frame_count:
+		var edge := minf(1.0, float(frame_count - i) / 96.0)
+		pcm.encode_s16(i * 4, roundi(clampf(left[i], -1, 1) * edge * 32760))
+		pcm.encode_s16(i * 4 + 2, roundi(clampf(right[i], -1, 1) * edge * 32760))
 	return wav_header(pcm) if wave else pcm
+
+static func sampled(sample: Dictionary, pitch: int) -> PackedFloat32Array:
+	var bytes := Marshalls.base64_to_raw(str(sample.data))
+	var channels := 2 if sample.stereo else 1
+	var bytes_per_sample := 2 if int(sample.format) == 1 else 1
+	var source_frames := bytes.size() / (channels * bytes_per_sample)
+	var ratio := float(sample.mix_rate) / float(RATE) * pow(2.0, (float(pitch) - 60.0) / 12.0)
+	var output_frames := maxi(1, ceili(float(source_frames) / ratio))
+	var output := PackedFloat32Array()
+	output.resize(output_frames)
+	for i in output_frames:
+		var source_pos := minf(float(source_frames - 1), float(i) * ratio)
+		var frame_a := int(source_pos)
+		var frame_b := mini(source_frames - 1, frame_a + 1)
+		var fraction := source_pos - float(frame_a)
+		var a := _sample_mono(bytes, frame_a, channels, bytes_per_sample)
+		var b := _sample_mono(bytes, frame_b, channels, bytes_per_sample)
+		var edge_in := minf(1.0, float(i + 1) / 96.0)
+		var edge_out := minf(1.0, float(output_frames - i) / 512.0)
+		output[i] = lerpf(a, b, fraction) * edge_in * edge_out
+	return output
+
+static func _sample_mono(bytes: PackedByteArray, frame: int, channels: int, bytes_per_sample: int) -> float:
+	var offset := frame * channels * bytes_per_sample
+	var left_sample := float(bytes.decode_s16(offset)) / 32768.0 if bytes_per_sample == 2 else (float(bytes[offset]) - 128.0) / 128.0
+	if channels == 1:
+		return left_sample
+	var right_sample := float(bytes.decode_s16(offset + 2)) / 32768.0 if bytes_per_sample == 2 else (float(bytes[offset + 1]) - 128.0) / 128.0
+	return (left_sample + right_sample) * 0.5
+
+static func sample_preview(sample: Dictionary, pitch: int) -> AudioStreamWAV:
+	var mono := sampled(sample, pitch)
+	var pcm := PackedByteArray()
+	pcm.resize(mono.size() * 4)
+	for i in mono.size():
+		var value := roundi(mono[i] * 32760)
+		pcm.encode_s16(i * 4, value)
+		pcm.encode_s16(i * 4 + 2, value)
+	return stream(pcm)
 
 static func render_bar(song: Dictionary, id: int, frames: int, beat: float, has_solo: bool, voices: Dictionary) -> PackedByteArray:
 	var left := PackedFloat32Array()
@@ -58,10 +123,12 @@ static func render_bar(song: Dictionary, id: int, frames: int, beat: float, has_
 
 static func synth(voice: int, pitch: int, gate: float, tone: float) -> PackedFloat32Array:
 	var release := 0.06
-	if voice in [7, 15]:
+	if voice in [7, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 41, 42, 43, 44, 45, 46]:
 		release = 0.42
 	elif voice == 12:
 		release = 0.72
+	elif voice in [28, 29, 30, 31, 33, 34, 35, 36, 37, 38, 39, 40, 47]:
+		release = 0.34
 	var durations := [0.40, 0.25, 0.105, 0.28]
 	var duration: float = durations[voice] if voice < 4 else gate + release
 	var samples := PackedFloat32Array()
@@ -126,6 +193,60 @@ static func synth(voice: int, pitch: int, gate: float, tone: float) -> PackedFlo
 				var vibrato := sin(TAU * 5.2 * t) * 0.012
 				value = (sin(p * (0.997 + vibrato)) + sin(p * (1.003 + vibrato)) + sin(p * 2.0) * 0.19) * 0.22
 				envelope *= minf(1.0, t * 3.5)
+			16, 17:
+				var piano_brightness := 0.72 if voice == 16 else 0.42
+				for harmonic in range(1, 9):
+					var partial := float(harmonic)
+					var stiff := sqrt(1.0 + 0.000035 * partial * partial)
+					value += sin(p * partial * stiff) * pow(piano_brightness, partial - 1.0) * exp(-t * (1.8 + partial * 0.24))
+				value *= 0.28
+				envelope *= exp(-1.05 * t)
+			18:
+				value = (sin(p + sin(p * 2.0) * exp(-2.8 * t) * 1.7) + sin(p * 2.0) * 0.28 + sin(p * 3.0) * 0.12) * exp(-2.8 * t) * 0.38
+			19:
+				for harmonic in [1, 2, 3, 4, 5, 6, 7]:
+					value += sin(p * harmonic) / float(harmonic)
+				value *= exp(-3.2 * t) * 0.26
+			20:
+				for harmonic in [1, 2, 3, 4, 5, 6, 7, 8]:
+					value += sin(p * harmonic) * exp(-0.15 * harmonic) / float(harmonic)
+				value *= exp(-3.4 * t) * 0.34
+			21, 22, 23, 24, 25:
+				var guitar_brightness: float = [0.60, 0.76, 0.64, 0.42, 0.86][voice - 21]
+				var guitar_decay: float = [2.4, 2.0, 1.8, 3.1, 1.2][voice - 21]
+				for harmonic in range(1, 8):
+					var partial := float(harmonic)
+					value += sin(p * partial * (1.0 + 0.00001 * partial * partial)) * pow(guitar_brightness, partial - 1.0) * exp(-t * guitar_decay * (0.48 + partial * 0.13))
+				value += rng.randf_range(-1.0, 1.0) * exp(-95.0 * t) * (0.12 if voice == 25 else 0.035)
+				value *= 0.24
+			26:
+				value = (sin(p) + sin(p * 2.0) * 0.52 + sin(p * 3.0) * 0.22) * exp(-3.6 * t) * 0.36
+				value += rng.randf_range(-1.0, 1.0) * exp(-100.0 * t) * 0.12
+			27:
+				value = (sin(p) + sin(p * 2.0) * 0.2 + sin(p * 3.0) * 0.08) * (0.72 + 0.28 * exp(-5.0 * t)) * 0.34
+			28, 29, 30, 31, 33:
+				var vibrato := sin(TAU * (5.0 + float(voice - 28) * 0.22) * t) * 0.009
+				for harmonic in range(1, 7):
+					value += sin(p * harmonic * (1.0 + vibrato)) / pow(float(harmonic), 1.18)
+				value *= 0.15 if voice != 33 else 0.19
+				envelope *= minf(1.0, t * (4.0 if voice == 33 else 7.0))
+			32:
+				value = (sin(p) + sin(p * 2.0) * 0.38 + sin(p * 3.0) * 0.12) * exp(-5.8 * t) * 0.36
+			34, 35, 36, 37, 38:
+				var breath := rng.randf_range(-1.0, 1.0)
+				var formant := 1.0 if voice == 34 else (0.62 if voice in [35, 36] else 0.78)
+				value = (sin(p) + sin(p * 2.0) * formant * 0.34 + sin(p * 3.0) * formant * 0.19 + sin(p * 4.0) * formant * 0.09 + breath * 0.025) * 0.29
+				envelope *= minf(1.0, t * (5.0 if voice == 34 else 9.0))
+			39, 40:
+				var vowel := sin(p * (2.1 if voice == 39 else 1.55)) * 0.14 + sin(p * (3.4 if voice == 39 else 2.7)) * 0.12
+				value = (sin(p) * 0.48 + vowel + sin(p * 4.0) * 0.045) * 0.33
+				envelope *= minf(1.0, t * 3.2)
+			41, 42, 43, 44, 45, 46:
+				var strike: float = [3.8, 2.5, 4.2, 2.9, 3.4, 5.0][voice - 41]
+				value = (sin(p) * 0.6 + sin(p * strike) * 0.28 + sin(p * (strike + 1.37)) * 0.12) * exp(-t * (4.0 + (voice - 41) * 0.5)) * 0.44
+			47:
+				value = (sin(p) + sin(p * 2.0) * 0.7 + sin(p * 3.0) * 0.35 + sin(p * 4.0) * 0.15) * 0.20
+				envelope *= minf(1.0, t * 12.0)
 		smooth = lerpf(smooth, value, 0.13 + tone * 0.84)
 		samples[i] = smooth * envelope
 	return samples
@@ -147,7 +268,7 @@ static func midi(song: Dictionary, order: Array) -> PackedByteArray:
 		var named := PackedByteArray([0xFF, 0x03, title.size()])
 		named.append_array(title)
 		events.append({"tick": 0, "order": -2, "data": named})
-		events.append({"tick": 0, "order": -1, "data": PackedByteArray([0xC0 | channel, int(track.voice) & 127])})
+		events.append({"tick": 0, "order": -1, "data": PackedByteArray([0xC0 | channel, midi_program(track.voice)])})
 		if not track.mute:
 			for bar in order.size():
 				var pattern: Dictionary = song.patterns[int(order[bar])]
@@ -169,6 +290,10 @@ static func midi(song: Dictionary, order: Array) -> PackedByteArray:
 		result.append_array(_midi_u32(track_data.size()))
 		result.append_array(track_data)
 	return result
+
+static func midi_program(voice: int) -> int:
+	var programs := [118, 0, 0, 0, 38, 4, 80, 89, 81, 10, 38, 16, 98, 62, 96, 50, 0, 1, 4, 7, 6, 24, 25, 27, 28, 29, 36, 33, 40, 41, 42, 43, 45, 48, 73, 71, 65, 56, 57, 52, 53, 12, 11, 108, 114, 8, 10, 21, 0]
+	return programs[voice] if voice >= 0 and voice < programs.size() else 0
 
 static func _midi_track(events: Array[Dictionary]) -> PackedByteArray:
 	events.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:

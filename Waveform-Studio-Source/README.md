@@ -4,9 +4,9 @@ Waveform Studio is a native music production app for Windows and Android, built 
 
 - Program drums and pitched instruments on a 16-step grid. Use the piano roll for chords, octave selection, note length, and velocity.
 - Arrange up to 24 bars, with up to 12 reusable patterns and 12 tracks per project. Use **Pattern** or **Song** on the transport to choose what plays.
-- Mix 16 built-in instruments, including new pluck, FM bell, reese bass, organ, glass keys, brass, sweep, and strings patches, with gain, pan, tone, mute, solo, swing, and master gain. Playback uses a rendered snapshot of the project. Restart playback to hear edits.
+- Mix 48 built-in instrument voices across drums, pianos, electric keys, clavinet, harpsichord, acoustic/electric guitars, basses, bowed and plucked strings, woodwinds, brass, choir, mallet instruments, and synths. Shape tracks with gain, pan, tone, mute, and solo, plus project swing and master gain. The Piano Roll lets you audition the selected instrument on the PC keyboard with `A W S E D F T G Y H U J`; its octave control shifts the range.
 - The app autosaves your active project. The Project menu opens or saves portable `.waveform` project files, exports a 44.1 kHz stereo PCM WAV mixdown, and exports an arrangement as a multitrack Standard MIDI File for use in other music software.
-- **Record or import a sample** offers a 15-second microphone recorder and a WAV import fallback. Imported uncompressed PCM WAVs can be previewed and saved from the app. Use a separate recorder and import its WAV when the device microphone driver or permissions are unreliable. Microphone permission is requested only when recording starts. Android file access is limited to locations exposed to the app by the system picker; on Windows the picker can browse the file system.
+- **Record or import a sample** offers a 15-second microphone recorder and a WAV import fallback. You can preview and save an uncompressed 8-bit or 16-bit PCM WAV, or add it as a playable **Recorded Sample** track; the audio is stored with the project and can be triggered from the sequencer or PC keyboard. Use a separate recorder and import its WAV when the device microphone driver or permissions are unreliable. Microphone permission is requested only when recording starts. Windows can browse the file system; Android file access uses the app's accessible storage.
 - On Windows, use **Space** for transport, **Ctrl+Z** and **Ctrl+Shift+Z** for undo and redo, and the **A/W/S/E/D/F/T/G/Y/H/U/J** piano layout to audition notes. On Android, swipe the grid to scroll and use the Project menu for undo and redo. The Android file picker saves to the app's storage.
 
 ## Build with GitHub Actions
@@ -31,5 +31,5 @@ godot --headless --script res://tests/studio_test.gd
 godot --headless --script res://tests/ui_interaction_test.gd
 ```
 
-The checks cover DSP output across the built-in instrument bank, WAV and MIDI headers, project validation, editor controls, note and pattern editing, tracks, arrangement, mixer sliders, keyboard shortcuts, transport, save/open/export actions, compact layout, button animations, the visualizer, and autosave. The workflow cross-exports both native targets using matching Godot templates.
+The checks cover DSP output across the built-in instrument bank, sample persistence and arrangement rendering, MIDI/WAV data, project validation, editor controls, note and pattern editing, tracks, arrangement, mixer sliders, keyboard shortcuts, transport, save/open/export actions, compact layout, button animations, the visualizer, and autosave. The workflow cross-exports both native targets using matching Godot templates.
 

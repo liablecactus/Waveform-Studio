@@ -229,9 +229,17 @@ func run() -> void:
 	studio.selected_file_action = "sample_import"
 	studio._file_selected(sample_path)
 	check(studio.sample_recording != null and studio.sample_recording.data.size() == recorded.data.size(), "PCM WAV sample imports into the preview workflow")
-	check(not studio.sample_play_button.disabled and not studio.sample_save_button.disabled, "Imported sample enables preview and save")
+	check(not studio.sample_play_button.disabled and not studio.sample_save_button.disabled and not studio.sample_track_button.disabled, "Imported sample enables preview, save, and track creation")
+	var track_count_before_sample: int = studio.song.tracks.size()
+	studio._add_sample_track()
+	check(studio.song.tracks.size() == track_count_before_sample + 1 and studio.song.tracks.back().voice == 48, "Imported recording creates a sampler track")
+	check(studio.song.has("user_sample") and studio.song.patterns.all(func(pattern): return pattern.lanes.size() == studio.song.tracks.size()), "Sampler audio and arrangement lanes stay aligned")
+	studio._preview(60)
+	check(studio.audition.stream != null, "Sampler track auditions through the PC keyboard preview path")
 	studio._menu_selected(15)
-	check(studio.sample_dialog.visible and studio.sample_record_button.text == "Start recording" and button_with_text(studio.sample_dialog, "Import WAV") != null, "Sample dialog offers recording and file import without requesting microphone access")
+	check(studio.sample_dialog.visible and studio.sample_record_button.text == "Start recording" and button_with_text(studio.sample_dialog, "Import WAV") != null and button_with_text(studio.sample_dialog, "Add sample track") != null, "Sample dialog offers microphone recording, WAV import, and playable sample tracks")
+	var sample_actions := first_node_of_type(studio.sample_dialog, "GridContainer") as GridContainer
+	check(sample_actions != null and sample_actions.columns == 2 and sample_actions.get_child_count() == 5, "Sample actions use a touch-friendly two-column layout")
 	studio.sample_dialog.hide()
 
 	# Compact layout and animated widgets.
