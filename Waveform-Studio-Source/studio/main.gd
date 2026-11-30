@@ -243,6 +243,7 @@ func _build_sample_dialog() -> void:
 	sample_play_button.disabled = true
 	sample_save_button.disabled = true
 	add_child(sample_dialog)
+	sample_dialog.hide()
 
 func _toggle_sample_recording() -> void:
 	if mic_effect.is_recording_active():
