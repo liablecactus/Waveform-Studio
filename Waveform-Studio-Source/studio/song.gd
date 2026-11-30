@@ -1,7 +1,7 @@
 extends RefCounted
 
-const INSTRUMENTS := ["Kick", "Snare", "Closed Hat", "Clap", "Sub Bass", "Soft Keys", "Pulse Lead", "Air Pad"]
-const COLORS := ["bfff73", "ff9976", "fbd46d", "f79bb9", "8aafff", "ad9cff", "71e3d8", "e3abff"]
+const INSTRUMENTS := ["Kick", "Snare", "Closed Hat", "Clap", "Sub Bass", "Soft Keys", "Pulse Lead", "Air Pad", "Pluck", "FM Bell", "Reese Bass", "Organ", "Glass Keys", "Brass Lead", "Noise Sweep", "Soft Strings"]
+const COLORS := ["70d6ff", "ff8c69", "ffd166", "f78fb3", "8aafff", "bd93f9", "62e6c6", "e3abff", "7dd3fc", "f3a6ff", "8aafff", "f6bd60", "a0e7e5", "fb7185", "a3e635", "c4b5fd"]
 const STEPS := 16
 const MAX_TRACKS := 12
 const MAX_PATTERNS := 12
@@ -87,3 +87,4 @@ static func decode(raw: Variant) -> Dictionary:
 
 static func number(value: Variant, fallback: float, low: float, high: float) -> float:
 	return clampf(float(value), low, high) if (value is int or value is float) and is_finite(float(value)) else fallback
+
