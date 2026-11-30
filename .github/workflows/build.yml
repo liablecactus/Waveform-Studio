@@ -1,0 +1,102 @@
+name: Build native apps
+
+on:
+  workflow_dispatch:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  GODOT_VERSION: 4.4.1
+
+jobs:
+  build:
+    name: ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [Windows, Android]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Godot and matching export templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          release="https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable"
+          engine="Godot_v${GODOT_VERSION}-stable_linux.x86_64"
+          curl --fail --location --retry 3 "$release/$engine.zip" -o "$RUNNER_TEMP/godot.zip"
+          curl --fail --location --retry 3 "$release/Godot_v${GODOT_VERSION}-stable_export_templates.tpz" -o "$RUNNER_TEMP/templates.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          mv "$RUNNER_TEMP/godot-bin/$engine" "$RUNNER_TEMP/godot-bin/godot"
+          chmod +x "$RUNNER_TEMP/godot-bin/godot"
+          echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
+          unzip -q "$RUNNER_TEMP/templates.zip" -d "$RUNNER_TEMP/godot-templates"
+          template_path="${XDG_DATA_HOME:-$HOME/.local/share}/godot/export_templates"
+          mkdir -p "$template_path"
+          mv "$RUNNER_TEMP/godot-templates/templates" "$template_path/${GODOT_VERSION}.stable"
+
+      - name: Import assets and test studio
+        run: |
+          godot --headless --editor --import
+          godot --headless --script res://tests/studio_test.gd
+
+      - name: Export Windows x64
+        if: matrix.target == 'Windows'
+        run: |
+          mkdir -p build/windows
+          godot --headless --export-release Windows "build/windows/Waveform Studio.exe"
+          test -s "build/windows/Waveform Studio.exe"
+          test -s "build/windows/Waveform Studio.pck"
+          cd build/windows
+          zip ../Waveform-Studio-Windows-x64.zip ./*
+
+      - name: Set up Java 17
+        if: matrix.target == 'Android'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Export and sign Android APK
+        if: matrix.target == 'Android'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          config="${XDG_CONFIG_HOME:-$HOME/.config}/godot"
+          mkdir -p "$config" build/android
+          cat > "$config/editor_settings-4.4.tres" <<SETTINGS
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "$sdk"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          SETTINGS
+          godot --headless --export-release Android "$RUNNER_TEMP/waveform-unsigned.apk"
+          tools="$sdk/build-tools/35.0.0"
+          "$tools/zipalign" -f -P 16 4 "$RUNNER_TEMP/waveform-unsigned.apk" "$RUNNER_TEMP/waveform-aligned.apk"
+          keytool -genkeypair -noprompt -keystore "$RUNNER_TEMP/dev-signing.keystore" -storepass android -keypass android -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 3650
+          "$tools/apksigner" sign --ks "$RUNNER_TEMP/dev-signing.keystore" --ks-pass pass:android --out build/android/Waveform-Studio-Android.apk "$RUNNER_TEMP/waveform-aligned.apk"
+          "$tools/apksigner" verify build/android/Waveform-Studio-Android.apk
+
+      - name: Upload Windows app
+        if: matrix.target == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Waveform-Studio-Windows-x64
+          path: build/Waveform-Studio-Windows-x64.zip
+          if-no-files-found: error
+
+      - name: Upload Android app
+        if: matrix.target == 'Android'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Waveform-Studio-Android
+          path: build/android/Waveform-Studio-Android.apk
+          if-no-files-found: error
