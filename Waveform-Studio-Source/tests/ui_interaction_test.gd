@@ -223,9 +223,14 @@ func run() -> void:
 	studio.selected_file_action = "sample"
 	var sample_path := "user://ui-interaction-sample.wav"
 	studio._file_selected(sample_path)
-	check(FileAccess.file_exists(sample_path) and FileAccess.get_file_as_bytes(sample_path).slice(0, 4).get_string_from_ascii() == "RIFF", "Recorded sample saves as WAV")
+	check(FileAccess.file_exists(sample_path) and FileAccess.get_file_as_bytes(sample_path).slice(0, 4).get_string_from_ascii() == "RIFF", "Sample saves as WAV")
+	studio.sample_recording = null
+	studio.selected_file_action = "sample_import"
+	studio._file_selected(sample_path)
+	check(studio.sample_recording != null and studio.sample_recording.data.size() == recorded.data.size(), "PCM WAV sample imports into the preview workflow")
+	check(not studio.sample_play_button.disabled and not studio.sample_save_button.disabled, "Imported sample enables preview and save")
 	studio._menu_selected(15)
-	check(studio.sample_dialog.visible and studio.sample_record_button.text == "Start recording", "Sample recorder dialog opens without requesting microphone access")
+	check(studio.sample_dialog.visible and studio.sample_record_button.text == "Start recording" and button_with_text(studio.sample_dialog, "Import WAV") != null, "Sample dialog offers recording and file import without requesting microphone access")
 	studio.sample_dialog.hide()
 
 	# Compact layout and animated widgets.
