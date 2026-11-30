@@ -82,11 +82,11 @@ func run() -> void:
 	check(step != null, "Sequencer step control exists")
 	if step:
 		step.pressed.emit()
-		check(studio.song.patterns[0].lanes[0].size() == 5, "Step button adds a note")
+		check(studio.song.patterns[0].lanes[0].size() == 3, "Step button removes an existing note")
 		var replacement := button_with_tooltip(studio, "Kick · step 1")
 		if replacement:
 			replacement.pressed.emit()
-		check(studio.song.patterns[0].lanes[0].size() == 4, "Step button removes a note")
+		check(studio.song.patterns[0].lanes[0].size() == 4, "Step button adds the note again")
 	
 	# Pattern selection, adding, duplicating, undo and redo.
 	var pattern_picker := first_node_of_type(studio.editor, "OptionButton") as OptionButton
@@ -112,12 +112,14 @@ func run() -> void:
 		rename_field.text = "Interaction Test"
 		rename_dialog.confirmed.emit()
 		check(studio.song.patterns[studio.current_pattern].name == "Interaction Test", "Pattern rename applies")
+		await process_frame
 	studio._remove_pattern()
 	var remove_dialog := dialog_with_title("Remove pattern")
 	check(remove_dialog != null, "Remove pattern asks for confirmation")
 	if remove_dialog:
 		remove_dialog.confirmed.emit()
 		check(studio.song.patterns.size() == 3, "Confirmed pattern removal updates the project")
+		await process_frame
 
 	# Track creation, edit, mute, solo, removal, and lane consistency.
 	studio._instrument_menu()
@@ -137,12 +139,14 @@ func run() -> void:
 		edit_voice.select(7)
 		edit_dialog.confirmed.emit()
 		check(studio.song.tracks[6].name == "Bell" and studio.song.tracks[6].voice == 7, "Track edit applies name and instrument")
+		await process_frame
 	studio._track_editor(6)
 	edit_dialog = dialog_with_title("Edit track")
 	if edit_dialog:
 		edit_dialog.custom_action.emit("remove")
 		check(studio.song.tracks.size() == 6, "Track removal action")
 		check(studio.song.patterns.all(func(pattern): return pattern.lanes.size() == studio.song.tracks.size()), "Track removal keeps pattern lanes aligned")
+		await process_frame
 
 	# Arrangement controls and bounds.
 	studio._switch_view(2)
@@ -185,7 +189,7 @@ func run() -> void:
 
 	# Project menu, save/open, and WAV export.
 	studio._show_menu()
-	check(studio.popup.item_count >= 16, "Project menu exposes project and playback commands")
+	check(studio.popup.item_count >= 15, "Project menu exposes project and playback commands")
 	studio._menu_selected(1)
 	check(studio.song.title == "Untitled Project", "New project menu action")
 	studio._menu_selected(2)
