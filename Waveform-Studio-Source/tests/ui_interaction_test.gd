@@ -217,6 +217,11 @@ func run() -> void:
 	studio._on_resize()
 	check(studio.compact, "Narrow window enables compact layout")
 	check(button_with_text(studio, "Project") != null and button_with_text(studio, "Export WAV") == null, "Compact layout keeps file access while moving export into the menu")
+	var compact_tab := button_with_text(studio, "Sequencer")
+	check(compact_tab != null and compact_tab.custom_minimum_size.x >= 44 and compact_tab.custom_minimum_size.y >= 44, "Compact buttons meet touch target size")
+	var glass_card := first_node_of_type(studio, "PanelContainer") as PanelContainer
+	var glass_style := glass_card.get_theme_stylebox("panel") as StyleBoxFlat if glass_card else null
+	check(glass_style != null and glass_style.shadow_size > 0 and glass_style.border_color.a > 0, "Cards use a translucent glass surface and rim")
 	var animated := AnimatedButton.new()
 	animated.text = "Motion test"
 	animated.size = Vector2(100, 44)

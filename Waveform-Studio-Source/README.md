@@ -6,7 +6,7 @@ Waveform Studio is a native music production app for Windows and Android, built 
 - Arrange up to 24 bars, with up to 12 reusable patterns and 12 tracks per project. Use **Pattern** or **Song** on the transport to choose what plays.
 - Mix eight built-in instruments with gain, pan, tone, mute, solo, swing, and master gain. Playback uses a rendered snapshot of the project. Restart playback to hear edits.
 - The app autosaves your active project. The Project menu opens or saves portable `.waveform` project files and exports the arrangement as a 32 kHz stereo PCM WAV.
-- On Windows, use **Space** for transport, **Ctrl+Z** and **Ctrl+Shift+Z** for undo and redo, and the **A–J** piano layout to audition notes. On Android, swipe the grid to scroll and use the Project menu for undo and redo. The Android file picker saves to the app's storage.
+- On Windows, use **Space** for transport, **Ctrl+Z** and **Ctrl+Shift+Z** for undo and redo, and the **A/W/S/E/D/F/T/G/Y/H/U/J** piano layout to audition notes. On Android, swipe the grid to scroll and use the Project menu for undo and redo. The Android file picker saves to the app's storage.
 
 ## Build with GitHub Actions
 
@@ -30,4 +30,5 @@ godot --headless --script res://tests/studio_test.gd
 godot --headless --script res://tests/ui_interaction_test.gd
 ```
 
-The tests exercise DSP output, WAV headers, project validation, editing and undo, compact and wide view construction, transport, and autosave. The workflow cross-exports both native targets using matching Godot templates.
+The checks cover DSP output, WAV headers, project validation, editor controls, note and pattern editing, tracks, arrangement, mixer sliders, keyboard shortcuts, transport, save/open/export actions, compact layout, button animations, the visualizer, and autosave. The workflow cross-exports both native targets using matching Godot templates.
+

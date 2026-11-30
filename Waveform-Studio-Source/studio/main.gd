@@ -6,9 +6,9 @@ const Visualizer = preload("res://studio/visualizer.gd")
 const AnimatedButton = preload("res://studio/animated_button.gd")
 
 const BG := Color("#0d1017")
-const PANEL := Color("#151923")
-const RAISED := Color("#1c2230")
-const BORDER := Color("#303846")
+const PANEL := Color("#151923e8")
+const RAISED := Color("#1c2230e8")
+const BORDER := Color("#71809a66")
 const INK := Color("#f0f2f6")
 const MUTED := Color("#a3adbe")
 const LIME := Color("#bcff73")
@@ -492,7 +492,11 @@ func _row(parent: Container, gap: int) -> HBoxContainer:
 
 func _card(parent: Container, color: Color, inset: int) -> VBoxContainer:
 	var box := PanelContainer.new()
-	box.add_theme_stylebox_override("panel", _box(color, BORDER.darkened(0.22), 12, inset))
+	var glass := _box(color, BORDER, 12, inset)
+	glass.shadow_color = Color("#00000066")
+	glass.shadow_size = 7
+	glass.shadow_offset = Vector2(0, 3)
+	box.add_theme_stylebox_override("panel", glass)
 	parent.add_child(box)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 8)
@@ -510,7 +514,7 @@ func _label(parent: Container, value: String, font_size: int, color: Color) -> L
 func _button(parent: Container, value: String, action: Callable, fill: Color = Color.TRANSPARENT) -> Button:
 	var button := AnimatedButton.new()
 	button.text = value
-	button.custom_minimum_size = Vector2(34, 38 if compact else 36)
+	button.custom_minimum_size = Vector2(44, 44) if compact else Vector2(34, 36)
 	button.add_theme_font_size_override("font_size", 14)
 	var color := RAISED if fill.a == 0 else fill
 	button.add_theme_stylebox_override("normal", _box(color, color.lightened(0.09), 7, 6))
@@ -542,7 +546,7 @@ func _slider(parent: Container, value: float, low: float, high: float, step: flo
 	slider.step = step
 	slider.value = value
 	slider.tooltip_text = title
-	slider.custom_minimum_size = Vector2(width, 29)
+	slider.custom_minimum_size = Vector2(width, 40 if compact else 29)
 	slider.drag_started.connect(_checkpoint)
 	slider.value_changed.connect(func(v: float):
 		if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not OS.has_feature("android"):
@@ -986,3 +990,4 @@ func _preview(pitch: int, index: int = -1) -> void:
 	var track: Dictionary = song.tracks[current_track if index == -1 else index]
 	audition.stream = Sound.preview(track, pitch)
 	audition.play()
+
