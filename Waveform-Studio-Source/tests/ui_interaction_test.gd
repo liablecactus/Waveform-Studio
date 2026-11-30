@@ -66,6 +66,8 @@ func run() -> void:
 	await process_frame
 	check(studio.song.title == "Midnight Drive", "Initial project and main scene")
 	check(button_with_text(studio, "Sequencer") != null and button_with_text(studio, "Mixer") != null, "Desktop navigation is built")
+	var desktop_tempo := first_node_of_type(studio, "SpinBox") as SpinBox
+	check(desktop_tempo != null and desktop_tempo.custom_minimum_size.x >= 96 and desktop_tempo.value == 124, "Desktop tempo control shows a three-digit BPM value")
 
 	# Exercise the actual button signals for each main view.
 	for pair in [["Sequencer", 0], ["Piano roll", 1], ["Arrange", 2], ["Mixer", 3]]:
@@ -216,6 +218,8 @@ func run() -> void:
 	studio.size = Vector2(390, 844)
 	studio._on_resize()
 	check(studio.compact, "Narrow window enables compact layout")
+	var compact_tempo := first_node_of_type(studio, "SpinBox") as SpinBox
+	check(compact_tempo != null and compact_tempo.custom_minimum_size.x >= 72 and compact_tempo.value == 124, "Compact tempo control keeps all BPM digits visible")
 	check(button_with_text(studio, "Project") != null and button_with_text(studio, "Export WAV") == null, "Compact layout keeps file access while moving export into the menu")
 	var compact_tab := button_with_text(studio, "Sequencer")
 	check(compact_tab != null and compact_tab.custom_minimum_size.x >= 44 and compact_tab.custom_minimum_size.y >= 44, "Compact buttons meet touch target size")
