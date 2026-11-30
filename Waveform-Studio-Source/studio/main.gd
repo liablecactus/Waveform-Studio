@@ -39,6 +39,7 @@ var sample_status: Label
 var sample_record_button: Button
 var sample_play_button: Button
 var sample_save_button: Button
+var sample_import_button: Button
 var record_started_msec := 0
 var render_thread: Thread
 var transport_ticket := 0
@@ -220,8 +221,8 @@ func _setup_sample_recorder() -> void:
 func _build_sample_dialog() -> void:
 	sample_dialog = Window.new()
 	sample_dialog.title = "Record a sample"
-	sample_dialog.min_size = Vector2i(480, 250)
-	sample_dialog.size = Vector2i(480, 250)
+	sample_dialog.min_size = Vector2i(560, 250)
+	sample_dialog.size = Vector2i(560, 250)
 	sample_dialog.exclusive = true
 	sample_dialog.close_requested.connect(sample_dialog.hide)
 	var surface := PanelContainer.new()
@@ -231,11 +232,12 @@ func _build_sample_dialog() -> void:
 	var controls := VBoxContainer.new()
 	controls.add_theme_constant_override("separation", 10)
 	surface.add_child(controls)
-	var description := _label(controls, "Record up to 15 seconds from your microphone. Access is requested when you start.", 13, MUTED)
+	var description := _label(controls, "Record up to 15 seconds, or import a WAV recorded with any trusted recorder.", 13, MUTED)
 	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sample_status = _label(controls, "Ready to record", 13, MUTED)
 	var actions := _row(controls, 8)
 	sample_record_button = _button(actions, "Start recording", _toggle_sample_recording, LIME)
+	sample_import_button = _button(actions, "Import WAV", _import_sample)
 	sample_play_button = _button(actions, "Preview", _preview_sample)
 	sample_save_button = _button(actions, "Save WAV", _save_sample_recording)
 	sample_play_button.disabled = true
@@ -291,6 +293,10 @@ func _save_sample_recording() -> void:
 	if sample_recording == null:
 		return
 	_pick_file("sample")
+
+func _import_sample() -> void:
+	_stop_audio()
+	_pick_file("sample_import")
 
 func _build_header() -> void:
 	var header := _row(root, 10)
@@ -944,7 +950,7 @@ func _show_menu() -> void:
 	popup.add_item("Save project file", 5)
 	popup.add_item("Export arrangement as WAV mixdown", 6)
 	popup.add_item("Export arrangement as MIDI", 14)
-	popup.add_item("Record a microphone sample", 15)
+	popup.add_item("Record or import a sample", 15)
 	popup.add_separator()
 	popup.add_item("Undo", 7)
 	popup.set_item_disabled(popup.item_count - 1, undo_stack.is_empty())
@@ -1003,10 +1009,10 @@ func _replace_song(next: Dictionary) -> void:
 func _pick_file(action: String) -> void:
 	selected_file_action = action
 	file_picker.access = FileDialog.ACCESS_USERDATA if OS.has_feature("android") else FileDialog.ACCESS_FILESYSTEM
-	file_picker.file_mode = FileDialog.FILE_MODE_OPEN_FILE if action == "open" else FileDialog.FILE_MODE_SAVE_FILE
-	file_picker.title = {"open": "Open project", "save": "Save project", "export": "Export arrangement as WAV mixdown", "midi": "Export arrangement as MIDI", "sample": "Save recorded sample"}[action]
+	file_picker.file_mode = FileDialog.FILE_MODE_OPEN_FILE if action in ["open", "sample_import"] else FileDialog.FILE_MODE_SAVE_FILE
+	file_picker.title = {"open": "Open project", "save": "Save project", "export": "Export arrangement as WAV mixdown", "midi": "Export arrangement as MIDI", "sample": "Save sample as WAV", "sample_import": "Import WAV sample"}[action]
 	file_picker.filters = PackedStringArray(["*.mid ; MIDI file"] if action == "midi" else (["*.waveform ; Waveform project"] if action in ["open", "save"] else ["*.wav ; WAV audio"]))
-	if action != "open":
+	if action not in ["open", "sample_import"]:
 		file_picker.current_file = song.title.validate_filename() + (" Sample.wav" if action == "sample" else (".wav" if action == "export" else (".mid" if action == "midi" else ".waveform")))
 	file_picker.popup_centered_ratio(0.90)
 
@@ -1032,10 +1038,19 @@ func _file_selected(path: String) -> void:
 				_write_file(_with_extension(path, ".mid"), Sound.midi(song, song.arrangement))
 		"sample":
 			if sample_recording == null:
-				_status("Record a sample before saving it")
+				_status("Record or import a WAV sample before saving it")
 			else:
 				var save_error := sample_recording.save_to_wav(_with_extension(path, ".wav"))
-				_status("Saved microphone sample as WAV" if save_error == OK else "Could not save microphone sample")
+				_status("Saved sample as WAV" if save_error == OK else "Could not save sample")
+		"sample_import":
+			var imported := AudioStreamWAV.load_from_file(path)
+			if imported == null or imported.data.is_empty():
+				sample_status.text = "Could not read that WAV file. Choose an uncompressed PCM WAV."
+				return
+			sample_recording = imported
+			sample_status.text = "WAV sample loaded — preview or save a copy."
+			sample_play_button.disabled = false
+			sample_save_button.disabled = false
 
 func _with_extension(path: String, extension: String) -> String:
 	return path if path.to_lower().ends_with(extension) else path + extension
