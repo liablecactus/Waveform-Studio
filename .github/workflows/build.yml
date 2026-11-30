@@ -74,7 +74,7 @@ jobs:
           "$sdk/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
           config="${XDG_CONFIG_HOME:-$HOME/.config}/godot"
           mkdir -p "$config" build/android
-          cat > "$config/editor_settings-4.tres" <<SETTINGS
+          cat > "$config/editor_settings-4.4.tres" <<SETTINGS
           [gd_resource type="EditorSettings" format=3]
 
           [resource]
