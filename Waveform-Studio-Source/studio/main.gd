@@ -5,13 +5,13 @@ const Sound = preload("res://studio/audio.gd")
 const Visualizer = preload("res://studio/visualizer.gd")
 const AnimatedButton = preload("res://studio/animated_button.gd")
 
-const BG := Color("#0d1017")
-const PANEL := Color("#151923e8")
-const RAISED := Color("#1c2230e8")
-const BORDER := Color("#71809a66")
-const INK := Color("#f0f2f6")
-const MUTED := Color("#a3adbe")
-const LIME := Color("#bcff73")
+const BG := Color("#0b0e13")
+const PANEL := Color("#121821ee")
+const RAISED := Color("#1a2330ec")
+const BORDER := Color("#64748b66")
+const INK := Color("#edf2f7")
+const MUTED := Color("#92a0b2")
+const LIME := Color("#66d9c8")
 const AUTOSAVE := "user://current.waveform"
 const NOTE_NAMES := ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"]
 
@@ -198,7 +198,7 @@ func _build_header() -> void:
 	project.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	project.add_theme_constant_override("separation", 0)
 	header.add_child(project)
-	_label(project, "WAVEFORM  /  STUDIO", 11, LIME)
+	_label(project, "WAVEFORM  /  AUDIO WORKSTATION", 11, LIME)
 	var title := _label(project, song.title, 22 if compact else 28, INK)
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	if not compact:
@@ -838,7 +838,8 @@ func _show_menu() -> void:
 	popup.add_separator()
 	popup.add_item("Open project file", 4)
 	popup.add_item("Save project file", 5)
-	popup.add_item("Export arrangement as WAV", 6)
+	popup.add_item("Export arrangement as WAV mixdown", 6)
+	popup.add_item("Export arrangement as MIDI", 14)
 	popup.add_separator()
 	popup.add_item("Undo", 7)
 	popup.set_item_disabled(popup.item_count - 1, undo_stack.is_empty())
@@ -882,6 +883,7 @@ func _menu_selected(id: int) -> void:
 		11: _toggle_loop()
 		12: follow = not follow
 		13: _remove_pattern()
+		14: _pick_file("midi")
 
 func _replace_song(next: Dictionary) -> void:
 	_checkpoint()
@@ -896,10 +898,10 @@ func _pick_file(action: String) -> void:
 	selected_file_action = action
 	file_picker.access = FileDialog.ACCESS_USERDATA if OS.has_feature("android") else FileDialog.ACCESS_FILESYSTEM
 	file_picker.file_mode = FileDialog.FILE_MODE_OPEN_FILE if action == "open" else FileDialog.FILE_MODE_SAVE_FILE
-	file_picker.title = {"open": "Open project", "save": "Save project", "export": "Export arrangement as WAV"}[action]
-	file_picker.filters = PackedStringArray(["*.wav ; WAV audio"] if action == "export" else ["*.waveform ; Waveform project"])
+	file_picker.title = {"open": "Open project", "save": "Save project", "export": "Export arrangement as WAV mixdown", "midi": "Export arrangement as MIDI"}[action]
+	file_picker.filters = PackedStringArray(["*.wav ; WAV audio"] if action == "export" else (["*.mid ; MIDI file"] if action == "midi" else ["*.waveform ; Waveform project"]))
 	if action != "open":
-		file_picker.current_file = song.title.validate_filename() + (".wav" if action == "export" else ".waveform")
+		file_picker.current_file = song.title.validate_filename() + (".wav" if action == "export" else (".mid" if action == "midi" else ".waveform"))
 	file_picker.popup_centered_ratio(0.90)
 
 func _file_selected(path: String) -> void:
@@ -917,6 +919,11 @@ func _file_selected(path: String) -> void:
 				_status("Place a pattern in the arrangement before exporting")
 			else:
 				_start_render("export", song.arrangement, _with_extension(path, ".wav"))
+		"midi":
+			if song.arrangement.is_empty():
+				_status("Place a pattern in the arrangement before exporting")
+			else:
+				_write_file(_with_extension(path, ".mid"), Sound.midi(song, song.arrangement))
 
 func _with_extension(path: String, extension: String) -> String:
 	return path if path.to_lower().ends_with(extension) else path + extension
