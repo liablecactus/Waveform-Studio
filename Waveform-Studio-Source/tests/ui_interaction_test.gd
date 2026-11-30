@@ -146,7 +146,7 @@ func run() -> void:
 
 	# Arrangement controls and bounds.
 	studio._switch_view(2)
-	var original_bars := studio.song.arrangement.duplicate()
+	var original_bars: Array = studio.song.arrangement.duplicate()
 	studio._append_bar()
 	check(studio.song.arrangement.size() == original_bars.size() + 1, "Append arrangement bar")
 	studio._move_bar(0, 1)
@@ -162,7 +162,7 @@ func run() -> void:
 	_collect_sliders(studio, sliders)
 	check(sliders.size() >= 3, "Mixer renders master and per-track sliders")
 	if sliders.size() >= 2:
-		var old_master := studio.song.master
+		var old_master: float = studio.song.master
 		(sliders[0] as HSlider).value = clampf(old_master - 0.1, 0.0, 1.0)
 		check(not is_equal_approx(studio.song.master, old_master), "Master gain slider changes project data")
 	studio._switch_view(1)
