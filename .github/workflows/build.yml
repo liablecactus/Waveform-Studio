@@ -47,6 +47,7 @@ jobs:
         run: |
           godot --headless --editor --import
           godot --headless --script res://tests/studio_test.gd
+          godot --headless --script res://tests/ui_interaction_test.gd
 
       - name: Export Windows x64
         if: matrix.target == 'Windows'

@@ -27,6 +27,7 @@ Open `project.godot` in Godot 4.4.1 or newer and press **F6** from `studio/main.
 
 ```sh
 godot --headless --script res://tests/studio_test.gd
+godot --headless --script res://tests/ui_interaction_test.gd
 ```
 
 The tests exercise DSP output, WAV headers, project validation, editing and undo, compact and wide view construction, transport, and autosave. The workflow cross-exports both native targets using matching Godot templates.
