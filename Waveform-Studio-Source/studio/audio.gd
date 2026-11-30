@@ -1,6 +1,6 @@
 extends RefCounted
 
-const RATE := 32000
+const RATE := 44100
 const Song = preload("res://studio/song.gd")
 
 static func render(song: Dictionary, order: Array, wave: bool = false) -> PackedByteArray:
@@ -57,7 +57,11 @@ static func render_bar(song: Dictionary, id: int, frames: int, beat: float, has_
 	return pcm
 
 static func synth(voice: int, pitch: int, gate: float, tone: float) -> PackedFloat32Array:
-	var release := 0.06 if voice != 7 else 0.24
+	var release := 0.06
+	if voice in [7, 15]:
+		release = 0.42
+	elif voice == 12:
+		release = 0.72
 	var durations := [0.40, 0.25, 0.105, 0.28]
 	var duration: float = durations[voice] if voice < 4 else gate + release
 	var samples := PackedFloat32Array()
@@ -96,9 +100,102 @@ static func synth(voice: int, pitch: int, gate: float, tone: float) -> PackedFlo
 			7:
 				value = (sin(p * 0.997) + sin(p * 1.003) + 0.36 * sin(p * 2.01)) * 0.15
 				envelope *= minf(1.0, t * 8)
+			8:
+				value = (sin(p) + sin(p * 2.01) * 0.42 + sin(p * 3.98) * 0.16) * exp(-5.4 * t) * 0.5
+			9:
+				value = sin(p + sin(p * 2.01) * (1.2 + tone * 5.0) * exp(-2.2 * t)) * exp(-1.25 * t) * 0.52
+			10:
+				value = (sin(p * 0.985) + sin(p * 1.015) + sin(p * 2.0) * 0.25) * 0.21
+			11:
+				value = (sin(p) + sin(p * 2.0) * 0.46 + sin(p * 3.0) * 0.22 + sin(p * 4.0) * 0.11) * 0.31
+			12:
+				value = (sin(p * 2.0) * exp(-3.2 * t) + sin(p * 3.91) * exp(-6.0 * t) * 0.42 + sin(p * 6.17) * exp(-9.0 * t) * 0.18) * 0.38
+				envelope *= minf(1.0, t * 28.0)
+			13:
+				value = 0.0
+				for harmonic in [1, 2, 3, 4, 5]:
+					if harmonic * hz < RATE * 0.45:
+						value += sin(p * harmonic) / float(harmonic)
+				value *= 0.27
+				envelope *= minf(1.0, t * 18.0)
+			14:
+				var noise_sweep := rng.randf_range(-1.0, 1.0)
+				smooth = lerpf(smooth, noise_sweep, 0.025 + tone * 0.24)
+				value = smooth * sin(PI * clampf(t / maxf(gate, 0.05), 0.0, 1.0)) * 0.35
+			15:
+				var vibrato := sin(TAU * 5.2 * t) * 0.012
+				value = (sin(p * (0.997 + vibrato)) + sin(p * (1.003 + vibrato)) + sin(p * 2.0) * 0.19) * 0.22
+				envelope *= minf(1.0, t * 3.5)
 		smooth = lerpf(smooth, value, 0.13 + tone * 0.84)
 		samples[i] = smooth * envelope
 	return samples
+
+static func midi(song: Dictionary, order: Array) -> PackedByteArray:
+	const TICKS_PER_STEP := 120
+	const TICKS_PER_BAR := 1920
+	var conductor: Array[Dictionary] = []
+	var micros := roundi(60000000.0 / float(song.bpm))
+	conductor.append({"tick": 0, "order": -1, "data": PackedByteArray([0xFF, 0x03, 0x08, 87, 97, 118, 101, 102, 111, 114, 109])})
+	conductor.append({"tick": 0, "order": 0, "data": PackedByteArray([0xFF, 0x51, 0x03, (micros >> 16) & 255, (micros >> 8) & 255, micros & 255])})
+	conductor.append({"tick": order.size() * TICKS_PER_BAR, "order": 2, "data": PackedByteArray([0xFF, 0x2F, 0x00])})
+	var tracks: Array[PackedByteArray] = [_midi_track(conductor)]
+	for lane in song.tracks.size():
+		var track: Dictionary = song.tracks[lane]
+		var channel := 9 if int(track.voice) < 4 else (lane if lane < 9 else lane + 1)
+		var events: Array[Dictionary] = []
+		var title := str(track.name).to_utf8_buffer()
+		var named := PackedByteArray([0xFF, 0x03, title.size()])
+		named.append_array(title)
+		events.append({"tick": 0, "order": -2, "data": named})
+		events.append({"tick": 0, "order": -1, "data": PackedByteArray([0xC0 | channel, int(track.voice) & 127])})
+		if not track.mute:
+			for bar in order.size():
+				var pattern: Dictionary = song.patterns[int(order[bar])]
+				for note in pattern.lanes[lane]:
+					var tick := roundi((bar * 16.0 + float(note.step) + (float(song.swing) if int(note.step) % 2 == 1 else 0.0)) * TICKS_PER_STEP)
+					var pitch := clampi(int(note.pitch), 0, 127)
+					var velocity := clampi(roundi(float(note.velocity) * 127.0), 1, 127)
+					events.append({"tick": tick, "order": 1, "data": PackedByteArray([0x90 | channel, pitch, velocity])})
+					events.append({"tick": tick + maxi(1, int(note.length) * TICKS_PER_STEP), "order": 0, "data": PackedByteArray([0x80 | channel, pitch, 0])})
+		events.append({"tick": order.size() * TICKS_PER_BAR, "order": 2, "data": PackedByteArray([0xFF, 0x2F, 0x00])})
+		tracks.append(_midi_track(events))
+	var result := PackedByteArray([77, 84, 104, 100])
+	result.append_array(_midi_u32(6))
+	result.append_array(_midi_u16(1))
+	result.append_array(_midi_u16(tracks.size()))
+	result.append_array(_midi_u16(480))
+	for track_data in tracks:
+		result.append_array(PackedByteArray([77, 84, 114, 107]))
+		result.append_array(_midi_u32(track_data.size()))
+		result.append_array(track_data)
+	return result
+
+static func _midi_track(events: Array[Dictionary]) -> PackedByteArray:
+	events.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a.tick) < int(b.tick) or (int(a.tick) == int(b.tick) and int(a.order) < int(b.order))
+	)
+	var out := PackedByteArray()
+	var previous := 0
+	for event in events:
+		out.append_array(_midi_vlq(maxi(0, int(event.tick) - previous)))
+		out.append_array(event.data)
+		previous = int(event.tick)
+	return out
+
+static func _midi_vlq(value: int) -> PackedByteArray:
+	var remaining := maxi(0, value)
+	var bytes := [remaining & 127]
+	remaining >>= 7
+	while remaining > 0:
+		bytes.push_front((remaining & 127) | 128)
+		remaining >>= 7
+	return PackedByteArray(bytes)
+
+static func _midi_u16(value: int) -> PackedByteArray:
+	return PackedByteArray([(value >> 8) & 255, value & 255])
+
+static func _midi_u32(value: int) -> PackedByteArray:
+	return PackedByteArray([(value >> 24) & 255, (value >> 16) & 255, (value >> 8) & 255, value & 255])
 
 static func stream(pcm: PackedByteArray, loop: bool = false) -> AudioStreamWAV:
 	var audio := AudioStreamWAV.new()
@@ -129,3 +226,4 @@ static func wav_header(pcm: PackedByteArray) -> PackedByteArray:
 	header.encode_u32(40, pcm.size())
 	header.append_array(pcm)
 	return header
+
