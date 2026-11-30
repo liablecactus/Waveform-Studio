@@ -30,6 +30,16 @@ var velocity := 0.8
 var octave := 4
 var player := AudioStreamPlayer.new()
 var audition := AudioStreamPlayer.new()
+var mic_player := AudioStreamPlayer.new()
+var sample_preview := AudioStreamPlayer.new()
+var mic_effect: AudioEffectRecord
+var sample_recording: AudioStreamWAV
+var sample_dialog: AcceptDialog
+var sample_status: Label
+var sample_record_button: Button
+var sample_play_button: Button
+var sample_save_button: Button
+var record_started_msec := 0
 var render_thread: Thread
 var transport_ticket := 0
 var active_bpm := 124
@@ -57,6 +67,10 @@ func _ready() -> void:
 		get_window().content_scale_factor = clampf(float(DisplayServer.screen_get_dpi()) / 155.0, 1.0, 4.0)
 	add_child(player)
 	add_child(audition)
+	add_child(mic_player)
+	add_child(sample_preview)
+	_setup_sample_recorder()
+	_build_sample_dialog()
 	add_child(popup)
 	add_child(file_picker)
 	add_child(save_timer)
@@ -92,6 +106,8 @@ func _on_resize() -> void:
 		_build()
 
 func _process(_delta: float) -> void:
+	if mic_effect and mic_effect.is_recording_active() and Time.get_ticks_msec() - record_started_msec >= 15000:
+		_finish_sample_recording()
 	if render_thread and render_thread.is_started() and not render_thread.is_alive():
 		var result: Dictionary = render_thread.wait_to_finish()
 		render_thread = null
@@ -187,6 +203,87 @@ func _build() -> void:
 	status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_label(foot, "WAVEFORM STUDIO", 11, MUTED)
 	_update_transport()
+
+func _setup_sample_recorder() -> void:
+	var bus := AudioServer.get_bus_index("Waveform Mic")
+	if bus == -1:
+		bus = AudioServer.bus_count
+		AudioServer.add_bus(bus)
+		AudioServer.set_bus_name(bus, "Waveform Mic")
+		AudioServer.set_bus_send(bus, "Master")
+		AudioServer.set_bus_volume_db(bus, -80.0)
+		AudioServer.add_bus_effect(bus, AudioEffectRecord.new())
+	mic_effect = AudioServer.get_bus_effect(bus, 0) as AudioEffectRecord
+	mic_player.bus = "Waveform Mic"
+	mic_player.stream = AudioStreamMicrophone.new()
+
+func _build_sample_dialog() -> void:
+	sample_dialog = AcceptDialog.new()
+	sample_dialog.title = "Record a sample"
+	sample_dialog.dialog_text = "Record up to 15 seconds from your microphone. The app asks for microphone access only when you start recording."
+	sample_dialog.ok_button_text = "Done"
+	sample_dialog.min_size = Vector2i(450, 230)
+	var controls := VBoxContainer.new()
+	controls.add_theme_constant_override("separation", 10)
+	sample_dialog.add_child(controls)
+	sample_status = _label(controls, "Ready to record", 13, MUTED)
+	var actions := _row(controls, 8)
+	sample_record_button = _button(actions, "Start recording", _toggle_sample_recording, LIME)
+	sample_play_button = _button(actions, "Preview", _preview_sample)
+	sample_save_button = _button(actions, "Save WAV", _save_sample_recording)
+	sample_play_button.disabled = true
+	sample_save_button.disabled = true
+	add_child(sample_dialog)
+
+func _toggle_sample_recording() -> void:
+	if mic_effect.is_recording_active():
+		_finish_sample_recording()
+		return
+	if OS.has_feature("android") and not OS.request_permission("android.permission.RECORD_AUDIO"):
+		sample_status.text = "Allow microphone access in Android settings, then try again."
+		return
+	_stop_audio()
+	sample_recording = null
+	sample_preview.stop()
+	sample_play_button.disabled = true
+	sample_save_button.disabled = true
+	if mic_player.stream == null:
+		mic_player.stream = AudioStreamMicrophone.new()
+	if mic_effect == null:
+		sample_status.text = "Microphone input is unavailable on this device."
+		return
+	mic_effect.set_recording_active(true)
+	if not mic_effect.is_recording_active():
+		sample_status.text = "Could not start microphone recording. Check system microphone access."
+		return
+	record_started_msec = Time.get_ticks_msec()
+	mic_player.play()
+	sample_record_button.text = "Stop recording"
+	sample_status.text = "Recording… 15 second maximum"
+
+func _finish_sample_recording() -> void:
+	if mic_effect == null or not mic_effect.is_recording_active():
+		return
+	sample_recording = mic_effect.get_recording()
+	mic_effect.set_recording_active(false)
+	mic_player.stop()
+	sample_record_button.text = "Start recording"
+	if sample_recording and sample_recording.data.size() > 0:
+		sample_status.text = "Recorded %.1f seconds — preview or save the WAV sample." % (float(sample_recording.data.size()) / float(sample_recording.mix_rate * (4 if sample_recording.stereo else 2)))
+		sample_play_button.disabled = false
+		sample_save_button.disabled = false
+	else:
+		sample_status.text = "No audio captured. Check your microphone and system permissions."
+
+func _preview_sample() -> void:
+	if sample_recording:
+		sample_preview.stream = sample_recording
+		sample_preview.play()
+
+func _save_sample_recording() -> void:
+	if sample_recording == null:
+		return
+	_pick_file("sample")
 
 func _build_header() -> void:
 	var header := _row(root, 10)
@@ -840,6 +937,7 @@ func _show_menu() -> void:
 	popup.add_item("Save project file", 5)
 	popup.add_item("Export arrangement as WAV mixdown", 6)
 	popup.add_item("Export arrangement as MIDI", 14)
+	popup.add_item("Record a microphone sample", 15)
 	popup.add_separator()
 	popup.add_item("Undo", 7)
 	popup.set_item_disabled(popup.item_count - 1, undo_stack.is_empty())
@@ -884,6 +982,7 @@ func _menu_selected(id: int) -> void:
 		12: follow = not follow
 		13: _remove_pattern()
 		14: _pick_file("midi")
+		15: sample_dialog.popup_centered()
 
 func _replace_song(next: Dictionary) -> void:
 	_checkpoint()
@@ -898,10 +997,10 @@ func _pick_file(action: String) -> void:
 	selected_file_action = action
 	file_picker.access = FileDialog.ACCESS_USERDATA if OS.has_feature("android") else FileDialog.ACCESS_FILESYSTEM
 	file_picker.file_mode = FileDialog.FILE_MODE_OPEN_FILE if action == "open" else FileDialog.FILE_MODE_SAVE_FILE
-	file_picker.title = {"open": "Open project", "save": "Save project", "export": "Export arrangement as WAV mixdown", "midi": "Export arrangement as MIDI"}[action]
-	file_picker.filters = PackedStringArray(["*.wav ; WAV audio"] if action == "export" else (["*.mid ; MIDI file"] if action == "midi" else ["*.waveform ; Waveform project"]))
+	file_picker.title = {"open": "Open project", "save": "Save project", "export": "Export arrangement as WAV mixdown", "midi": "Export arrangement as MIDI", "sample": "Save recorded sample"}[action]
+	file_picker.filters = PackedStringArray(["*.mid ; MIDI file"] if action == "midi" else (["*.waveform ; Waveform project"] if action in ["open", "save"] else ["*.wav ; WAV audio"]))
 	if action != "open":
-		file_picker.current_file = song.title.validate_filename() + (".wav" if action == "export" else (".mid" if action == "midi" else ".waveform"))
+		file_picker.current_file = song.title.validate_filename() + (" Sample.wav" if action == "sample" else (".wav" if action == "export" else (".mid" if action == "midi" else ".waveform")))
 	file_picker.popup_centered_ratio(0.90)
 
 func _file_selected(path: String) -> void:
@@ -924,6 +1023,12 @@ func _file_selected(path: String) -> void:
 				_status("Place a pattern in the arrangement before exporting")
 			else:
 				_write_file(_with_extension(path, ".mid"), Sound.midi(song, song.arrangement))
+		"sample":
+			if sample_recording == null:
+				_status("Record a sample before saving it")
+			else:
+				var save_error := sample_recording.save_to_wav(_with_extension(path, ".wav"))
+				_status("Saved microphone sample as WAV" if save_error == OK else "Could not save microphone sample")
 
 func _with_extension(path: String, extension: String) -> String:
 	return path if path.to_lower().ends_with(extension) else path + extension

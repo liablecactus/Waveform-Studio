@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Song = preload("res://studio/song.gd")
+const Sound = preload("res://studio/audio.gd")
 const Studio = preload("res://studio/main.tscn")
 const AnimatedButton = preload("res://studio/animated_button.gd")
 const Visualizer = preload("res://studio/visualizer.gd")
@@ -213,6 +214,19 @@ func run() -> void:
 	if FileAccess.file_exists(wav_path):
 		var wav := FileAccess.get_file_as_bytes(wav_path)
 		check(wav.slice(0, 4).get_string_from_ascii() == "RIFF", "Exported audio has a RIFF header")
+	var recorded := AudioStreamWAV.new()
+	recorded.format = AudioStreamWAV.FORMAT_16_BITS
+	recorded.mix_rate = Sound.RATE
+	recorded.stereo = true
+	recorded.data = PackedByteArray([0, 0, 0, 0, 0, 0, 0, 0])
+	studio.sample_recording = recorded
+	studio.selected_file_action = "sample"
+	var sample_path := "user://ui-interaction-sample.wav"
+	studio._file_selected(sample_path)
+	check(FileAccess.file_exists(sample_path) and FileAccess.get_file_as_bytes(sample_path).slice(0, 4).get_string_from_ascii() == "RIFF", "Recorded sample saves as WAV")
+	studio._menu_selected(15)
+	check(studio.sample_dialog.visible and studio.sample_record_button.text == "Start recording", "Sample recorder dialog opens without requesting microphone access")
+	studio.sample_dialog.hide()
 
 	# Compact layout and animated widgets.
 	studio.size = Vector2(390, 844)
