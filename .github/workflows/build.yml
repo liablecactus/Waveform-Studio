@@ -16,6 +16,9 @@ jobs:
     name: ${{ matrix.target }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: Waveform-Studio-Source
     strategy:
       fail-fast: false
       matrix:
@@ -90,7 +93,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Waveform-Studio-Windows-x64
-          path: build/Waveform-Studio-Windows-x64.zip
+          path: Waveform-Studio-Source/build/Waveform-Studio-Windows-x64.zip
           if-no-files-found: error
 
       - name: Upload Android app
@@ -98,5 +101,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Waveform-Studio-Android
-          path: build/android/Waveform-Studio-Android.apk
+          path: Waveform-Studio-Source/build/android/Waveform-Studio-Android.apk
           if-no-files-found: error
