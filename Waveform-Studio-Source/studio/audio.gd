@@ -141,7 +141,7 @@ static func midi(song: Dictionary, order: Array) -> PackedByteArray:
 	var tracks: Array[PackedByteArray] = [_midi_track(conductor)]
 	for lane in song.tracks.size():
 		var track: Dictionary = song.tracks[lane]
-		var channel := 9 if int(track.voice) < 4 else (lane if lane < 9 else lane + 1)
+		var channel: int = 9 if int(track.voice) < 4 else (lane if lane < 9 else lane + 1)
 		var events: Array[Dictionary] = []
 		var title := str(track.name).to_utf8_buffer()
 		var named := PackedByteArray([0xFF, 0x03, title.size()])

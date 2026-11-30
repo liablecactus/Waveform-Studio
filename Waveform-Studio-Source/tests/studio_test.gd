@@ -26,7 +26,7 @@ func run() -> void:
 		check(Sound.synth(voice, 60, 0.2, 0.65).size() > 0, "Instrument patch renders: %s" % Song.INSTRUMENTS[voice])
 	var midi := Sound.midi(demo, [0, 1])
 	check(midi.slice(0, 4).get_string_from_ascii() == "MThd", "MIDI header")
-	check(midi.decode_u16(8) == 1 and midi.decode_u16(10) == demo.tracks.size() + 1 and midi.decode_u16(12) == 480, "MIDI format, tracks, and timing")
+	check(midi[8] == 0 and midi[9] == 1 and midi[10] == 0 and midi[11] == demo.tracks.size() + 1 and midi[12] == 1 and midi[13] == 224, "MIDI format, tracks, and timing")
 	check(midi.slice(14, 18).get_string_from_ascii() == "MTrk", "MIDI contains track chunks")
 	var one_bar := Sound.render(demo, [0])
 	check(one_bar != Sound.render(Song.blank(), [0]), "Demo renders audible samples")
