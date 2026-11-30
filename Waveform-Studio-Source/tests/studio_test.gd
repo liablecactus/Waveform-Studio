@@ -1,0 +1,67 @@
+extends SceneTree
+
+const Song = preload("res://studio/song.gd")
+const Sound = preload("res://studio/audio.gd")
+const Studio = preload("res://studio/main.tscn")
+var failures := 0
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func check(condition: bool, message: String) -> void:
+	if not condition:
+		failures += 1
+		push_error(message)
+
+func run() -> void:
+	var demo := Song.demo()
+	check(Song.decode(JSON.parse_string(JSON.stringify(demo))) == demo, "Demo project round trip")
+	check(Song.decode({"tracks": [], "patterns": [{}], "arrangement": []}).is_empty(), "Reject malformed projects")
+	var wav := Sound.render(demo, [0, 1], true)
+	check(wav.slice(0, 4).get_string_from_ascii() == "RIFF", "WAV header")
+	check(wav.slice(8, 12).get_string_from_ascii() == "WAVE", "WAV format")
+	check(wav.decode_u32(24) == Sound.RATE and wav.decode_u32(40) == wav.size() - 44, "WAV size and sample rate")
+	var one_bar := Sound.render(demo, [0])
+	check(one_bar != Sound.render(Song.blank(), [0]), "Demo renders audible samples")
+	check(Sound.render(demo, [0, 0]) == (one_bar + one_bar), "Repeated patterns are sample accurate")
+	for t in demo.tracks:
+		t.mute = true
+	var silent := PackedByteArray()
+	silent.resize(one_bar.size())
+	check(Sound.render(demo, [0]) == silent, "Muted tracks remain silent")
+	var studio = Studio.instantiate()
+	root.add_child(studio)
+	await process_frame
+	studio.song = Song.demo()
+	studio._add_track(6)
+	check(studio.song.tracks.size() == 7 and studio.song.patterns[0].lanes.size() == 7, "Track creation updates all patterns")
+	studio._history(false)
+	check(studio.song.tracks.size() == 6, "Undo restores tracks and lanes")
+	studio._history(true)
+	check(studio.song.tracks.size() == 7, "Redo restores an edit")
+	studio._add_pattern(true)
+	check(studio.song.patterns.size() == 3, "Duplicate pattern")
+	studio._switch_view(1)
+	await process_frame
+	studio._switch_view(2)
+	studio._append_bar()
+	check(studio.song.arrangement.back() == 2, "Append selected pattern to arrangement")
+	studio._remove_bar(4)
+	studio._switch_view(3)
+	studio.compact = true
+	studio._build()
+	await process_frame
+	studio._switch_view(0)
+	await process_frame
+	studio._toggle_play()
+	while studio.render_thread:
+		await process_frame
+	check(studio.player.stream != null, "Transport receives rendered audio")
+	studio._stop_audio()
+	await create_timer(0.12).timeout
+	studio._autosave()
+	check(studio._read_project(studio.AUTOSAVE) == studio.song, "Autosave opens after edits")
+	studio.queue_free()
+	await process_frame
+	print("Studio checks completed with %d failures." % failures)
+	quit(1 if failures else 0)

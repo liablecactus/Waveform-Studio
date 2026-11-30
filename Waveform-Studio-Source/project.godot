@@ -1,0 +1,27 @@
+config_version=5
+
+[application]
+config/name="Waveform Studio"
+run/main_scene="res://studio/main.tscn"
+config/features=PackedStringArray("4.4", "GL Compatibility")
+config/icon="res://studio/icon.svg"
+
+[display]
+window/size/viewport_width=1440
+window/size/viewport_height=900
+window/size/window_width_override=1260
+window/size/window_height_override=790
+window/size/min_width=360
+window/size/min_height=540
+window/handheld/orientation=6
+
+[gui]
+theme/default_font_multichannel_signed_distance_field=true
+
+[input_devices]
+pointing/emulate_mouse_from_touch=true
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+environment/defaults/default_clear_color=Color(0.047, 0.055, 0.081, 1)

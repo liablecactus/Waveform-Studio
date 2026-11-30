@@ -1,0 +1,32 @@
+# Waveform Studio
+
+Waveform Studio is a native music production app for Windows and Android, built with Godot. It opens with an editable demo called Midnight Drive and works offline.
+
+- Program drums and pitched instruments on a 16-step grid. Use the piano roll for chords, octave selection, note length, and velocity.
+- Arrange up to 24 bars, with up to 12 reusable patterns and 12 tracks per project. Use **Pattern** or **Song** on the transport to choose what plays.
+- Mix eight built-in instruments with gain, pan, tone, mute, solo, swing, and master gain. Playback uses a rendered snapshot of the project. Restart playback to hear edits.
+- The app autosaves your active project. The Project menu opens or saves portable `.waveform` project files and exports the arrangement as a 32 kHz stereo PCM WAV.
+- On Windows, use **Space** for transport, **Ctrl+Z** and **Ctrl+Shift+Z** for undo and redo, and the **A–J** piano layout to audition notes. On Android, swipe the grid to scroll and use the Project menu for undo and redo. The Android file picker saves to the app's storage.
+
+## Build with GitHub Actions
+
+1. Extract the source archive and add its contents to the root of a GitHub repository. Include the hidden `.github` directory.
+2. Open **Actions → Build native apps**. A push starts a build automatically. **Run workflow** starts one manually.
+3. Download the artifacts from the completed run.
+
+| Artifact | Use |
+| --- | --- |
+| **Waveform-Studio-Windows-x64** | Extract the inner ZIP and run `Waveform Studio.exe` with the `.pck` file alongside it. |
+| **Waveform-Studio-Android** | Extract the artifact and install its APK on an ARM64 Android device or x86-64 emulator. |
+
+The Windows executable is unsigned. The Android workflow uses an ephemeral development signing key for sideloading. Installing a rebuild over an earlier CI build requires the same signing key. For development builds signed by different keys, uninstalling the earlier build clears its app data, so preserve any projects you need before doing so.
+
+## Run from source
+
+Open `project.godot` in Godot 4.4.1 or newer and press **F6** from `studio/main.tscn` or **F5** from the project. Run the smoke checks after importing the project with:
+
+```sh
+godot --headless --script res://tests/studio_test.gd
+```
+
+The tests exercise DSP output, WAV headers, project validation, editing and undo, compact and wide view construction, transport, and autosave. The workflow cross-exports both native targets using matching Godot templates.
