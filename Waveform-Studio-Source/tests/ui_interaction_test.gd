@@ -66,6 +66,7 @@ func run() -> void:
 	root.size = Vector2i(1280, 800)
 	await process_frame
 	check(studio.song.title == "Midnight Drive", "Initial project and main scene")
+	check(not studio.sample_dialog.visible, "Sample dialog stays hidden on startup")
 	check(button_with_text(studio, "Sequencer") != null and button_with_text(studio, "Mixer") != null, "Desktop navigation is built")
 	var desktop_tempo := first_node_of_type(studio, "SpinBox") as SpinBox
 	check(desktop_tempo != null and desktop_tempo.custom_minimum_size.x >= 96 and desktop_tempo.value == 124, "Desktop tempo control shows a three-digit BPM value")
